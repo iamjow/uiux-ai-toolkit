@@ -64,7 +64,7 @@ const FRAME_FLAGS = {
 const EXAMPLES = {
   'build-ui': {
     command: `/build-ui ${FIGMA_DESKTOP} pricing page in build/pricing/`,
-    flags: FRAME_FLAGS,
+    flags: { ...FRAME_FLAGS, '--stack': '--stack vue-tailwind' },
   },
   'update-ui': {
     command: `/update-ui ${FIGMA_DESKTOP} hero section in resources/js/pages/Pricing.vue`,
@@ -75,6 +75,7 @@ const EXAMPLES = {
     flags: {
       '--page': '--page pricing,checkout',
       '--keep-structure': '--keep-structure',
+      '--stack': '--stack react-tailwind',
     },
   },
 };

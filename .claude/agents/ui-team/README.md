@@ -3,7 +3,8 @@
 The six agents in this folder are one agent team that automates the Figma-to-code
 workflow: Figma MCP data or a mockup image goes in, together with the mobile and tablet
 frames the designer hands over in their own Figma sections, HTML + SCSS + JavaScript comes
-out, and nothing is called complete until visual QA, behavior QA, responsive QA, and code
+out (or Vue or React with Tailwind CSS when the command is given `--stack`), and nothing is
+called complete until visual QA, behavior QA, responsive QA, and code
 review all pass.
 The main session is the team lead. It spawns the teammates by name, puts the work on a
 shared task list, merges QA findings, decides the gates, and reports. It never analyzes,
@@ -16,8 +17,8 @@ never fix them.
 
 | Agent | Teammate name | Role | Edits | Runs when |
 |---|---|---|---|---|
-| analyst | `analyst` | Reads the Figma MCP data, the PNG reference, and each breakpoint frame, and writes the design spec: layout, dimensions, spacing, padding, colors, typography, assets, breakpoints and their overrides, interaction states. Then answers questions about the spec | the spec file | First; on call afterwards |
-| developer | `developer` | Implements the spec as HTML + SCSS + JS at every breakpoint, desktop as the base with every responsive style in `styles/responsive/`, following the development standard and project conventions; in fix mode resolves only the merged findings list the lead sends | the target files under the build location | After analysis, and after every failed QA gate |
+| analyst | `analyst` | Reads the Figma MCP data, the PNG reference, and each breakpoint frame, and writes the design spec: layout, dimensions, spacing, padding, colors, typography, assets, breakpoints and their overrides, interaction states. Detects the reusable components (an existing one to reuse, or a new one to create) and records design inconsistencies without correcting them. Then answers questions about the spec | the spec file | First; on call afterwards |
+| developer | `developer` | Implements the spec at every breakpoint, as HTML + SCSS + JS by default (desktop as the base with every responsive style in `styles/responsive/`) or in the stack given with `--stack`, following the development standard and project conventions; in fix mode resolves only the merged findings list the lead sends | the target files under the build location | After analysis, and after every failed QA gate |
 | visual-qa | `visual-qa` | Compares the rendered build at the desktop breakpoint with the desktop frame, the PNG, and the spec; reports layout, spacing, dimension, color, font, and alignment deltas with the fix needed | nothing | After every build or fix pass, in parallel with the other QA engineers |
 | behavior-qa | `behavior-qa` | Exercises every interaction, state, navigation, and keyboard path in the spec, at every breakpoint; reports functional issues and missing behaviours | nothing | After every build or fix pass, in parallel with the other QA engineers |
 | responsive-qa | `responsive-qa` | Compares the build at the tablet and mobile breakpoints with their frames, sweeps the widths in between, and checks derived breakpoints against section 8 of the development standard; reports order, wrapping, visibility, overflow, and touch-target deltas per breakpoint | nothing | After every build or fix pass, in parallel with the other QA engineers |
@@ -96,6 +97,7 @@ PNG reference: <pngPath>
 Breakpoints: desktop <w>px, source <design source> | tablet <w>px, source <figma url, png, or "derived"> | mobile <w>px, source <figma url, png, or "derived">
 Target: <target, for example build/<kebab-frame-name>/>
 Project mode: <new | existing>
+Stack: <html-scss | vue-tailwind | react-tailwind>
 Design spec: <specPath, .ui-run/<name>/design-spec.md>
 Development standard: <standardsDir>/uiux-development-standard.md
 Review standard: <standardsDir>/uiux-code-review-standard.md
@@ -113,7 +115,7 @@ Prerequisites are the same as for `/build-ui`: `CLAUDE_CODE_EXPERIMENTAL_AGENT_T
 - **Behaviour match**: every open issue the same way.
 - **Unverified**: every `notChecked` item from the three QA engineers with its reason, and each one's comparison method (`rendered` or `static`).
 - **Review**: advisory Medium and Low findings; disputed findings with the developer's reason.
-- **Open spec questions** from the analyst.
+- **Open spec questions** from the analyst, including one question for each design inconsistency it recorded.
 - **Files changed** as clickable paths, and a one-line-per-decision team log.
 - **Next step**: the user reviews the diff, then commits and opens the PR. The team never commits.
 
@@ -130,6 +132,7 @@ brief as `Project mode: <new | existing>`.
 |---|---|---|---|
 | `/build-ui` | `new` | A standalone UI built to the development standard in full | `build/<frame>/` |
 | `/update-ui` | `existing` | A page, section, or component inside a project that has its own conventions | The project's own files, edited in place |
+| `/convert-ui` | `new` | A whole prototype handed over by another team, converted page by page | `build/<name>/` |
 
 In mode `existing` the analyst records the project's token file, breakpoint approach, and
 responsive-style location in a Project conventions section of the spec. The developer
@@ -138,4 +141,16 @@ inside the scope the command gives. Visual QA, Responsive QA, and the reviewer j
 and responsive placement against the project's conventions. Markup, accessibility,
 behaviour, and fidelity rules are the same in both modes. `/update-ui`
 (`.claude/skills/update-ui/SKILL.md`) holds only the differences and follows the
-`/build-ui` playbook for everything else.
+`/build-ui` playbook for everything else. So does `/convert-ui`
+(`.claude/skills/convert-ui/SKILL.md`), which runs the team once per page of the prototype.
+
+## Stack
+
+A new build is HTML + SCSS + JavaScript, the development standard as written, unless the
+command is given `--stack vue-tailwind` or `--stack react-tailwind`. `/build-ui` and
+`/convert-ui` take the flag; `/update-ui` follows the stack the project already uses. The
+agent definitions are written for the default stack. For a Tailwind stack the playbook
+appends stack lines to every spawn brief that say how the SCSS-specific rules are read:
+tokens in the Tailwind theme, breakpoints as shared variants with desktop as the base, and
+the build served by a preview server the developer starts. The spec, the fidelity
+tolerance, and both gates are the same in every stack.
