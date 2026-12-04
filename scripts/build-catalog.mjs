@@ -2,8 +2,9 @@
 // Builds the catalog of the skills, agents, and standards under .claude/ as two
 // self-contained files (the only outside request is the Inter typeface from Google Fonts,
 // with a system font as the fallback). Everything on the page is read from the markdown
-// files, except PIPELINE and LOOPS below, which describe the workflow diagram by hand, and
-// EXAMPLES, which gives each skill option a sample command.
+// files, except PIPELINE, LOOPS, and FLOW_CAPTION below, which describe the workflow diagram
+// by hand, and EXAMPLES, which gives each skill option a sample command. The execution modes
+// are read from the "Execution modes" section of the team README.
 //
 //   docs/catalog.html         the standalone page, opened straight from the repository
 //   docs/catalog.hosted.html  the same page for claude.ai, with the shared issue log
@@ -41,15 +42,19 @@ const PIPELINE = [
     label: 'QA, in parallel',
     agents: ['visual-qa', 'behavior-qa', 'responsive-qa'],
   },
-  { gate: true, label: 'QA gate', note: 'All three pass on the same pass' },
+  { gate: true, label: 'QA gate', note: 'Every QA check the change needs has passed' },
   { kind: 'review', tag: 'Review', label: 'Final code review', agents: ['code-reviewer'] },
   { gate: true, label: 'Review gate', note: 'No Critical or High finding' },
   { end: true, label: 'Ready for human review', note: 'You review the diff, commit, and open the PR' },
 ];
 const LOOPS = {
-  qa: 'Fails: the lead merges every finding into one fix list, the developer fixes, and all three QA engineers run again. Up to 3 QA passes.',
-  review: 'Critical or High findings: a fix round, the QA gate again, then a new review. Up to 3 review rounds.',
+  qa: 'Fails: the lead merges every finding into one fix list, the developer fixes, and the QA engineers the fix touches run again. Up to 3 QA passes.',
+  review: 'Critical or High findings: a fix round, the QA checks the fix touches, then a review of the fixes. Up to 3 review rounds.',
 };
+
+// The diagram draws the longest route. This line says how the shorter ones differ.
+const FLOW_CAPTION =
+  'The diagram is the FULL route. STANDARD runs the analyst on only the part that changes, the QA checks the change touches, and the review when the change warrants it. FAST starts at the developer and ends at the QA gate.';
 
 // A sample command for every option a skill takes, shown under the option on its card.
 // "command" is the command without options and "flags" is what each option adds to it.
@@ -64,11 +69,11 @@ const FRAME_FLAGS = {
 const EXAMPLES = {
   'build-ui': {
     command: `/build-ui ${FIGMA_DESKTOP} pricing page in build/pricing/`,
-    flags: { ...FRAME_FLAGS, '--stack': '--stack vue-tailwind' },
+    flags: { '--mode': '--mode full', ...FRAME_FLAGS, '--stack': '--stack vue-tailwind' },
   },
   'update-ui': {
     command: `/update-ui ${FIGMA_DESKTOP} hero section in resources/js/pages/Pricing.vue`,
-    flags: FRAME_FLAGS,
+    flags: { '--mode': '--mode standard', ...FRAME_FLAGS },
   },
   'convert-ui': {
     command: '/convert-ui prototypes/shop',
@@ -517,6 +522,8 @@ function renderFlow(agentByName) {
     );
   }).join('\n');
   return `<div class="flow-wrap">
+<h3 class="notes__title">The route of a full run</h3>
+<p class="flow__caption">${esc(FLOW_CAPTION)}</p>
 <div class="flow">
 <ol class="flow__steps">
 ${steps}
@@ -525,6 +532,48 @@ ${steps}
 <div class="flow__bracket" aria-hidden="true"></div>
 <p class="flow__loop flow__loop--review"><strong>Review gate loop.</strong> ${esc(LOOPS.review)}</p>
 </div>
+</div>`;
+}
+
+// The "Execution modes" section of the team README: its mode table becomes one card per
+// mode, and the text around the table is kept as it is written.
+function renderModes(readme, agentByTeammate) {
+  const text = sectionOf(readme, 'Execution modes');
+  if (!text) return '';
+  const lines = text.split('\n');
+  const isRow = (line) => line.trim().startsWith('|');
+  const start = lines.findIndex(isRow);
+  if (start === -1) return '';
+  let end = start;
+  while (end < lines.length && isRow(lines[end])) end++;
+  const [table] = parseTables(lines.slice(start, end).join('\n'));
+  if (!table || table.headers.length < 3 || !table.rows.length) return '';
+
+  // An agent named in a route links to its card.
+  const linked = (cell) =>
+    inline(cell).replace(/<code>([^<]+)<\/code>/g, (code, name) => {
+      const agent = agentByTeammate.get(name);
+      return agent ? `<a class="chip" href="#${esc(agent.id)}">${esc(name)}</a>` : code;
+    });
+  const cards = table.rows
+    .map(
+      ([mode, when, route]) => `<li class="mode">
+<h4 class="mode__name">${esc(unquote(mode || ''))}</h4>
+<p class="mode__when">${inline(when || '')}</p>
+<p class="mode__label">Who runs</p>
+<p class="mode__route">${linked(route || '')}</p>
+</li>`,
+    )
+    .join('\n');
+  const before = lines.slice(0, start).join('\n').trim();
+  const after = lines.slice(end).join('\n').trim();
+  return `<div class="modes" id="modes">
+<h3 class="notes__title">Execution modes</h3>
+${before ? `<div class="prose prose--compact modes__text">${renderMarkdown(before)}</div>` : ''}
+<ul class="modes__list">
+${cards}
+</ul>
+${after ? `<div class="prose prose--compact modes__text">${renderMarkdown(after)}</div>` : ''}
 </div>`;
 }
 
@@ -996,6 +1045,16 @@ a.flow__agent:hover { border-color: var(--accent); color: var(--accent); }
   .flow__loop--qa, .flow__loop--review { margin: 12px 0 0; padding: 10px 12px; border: 1.5px dashed var(--line-strong); border-radius: 8px; text-align: left; }
   .flow__loop--qa::before { display: none; }
 }
+
+.modes { margin-bottom: 48px; }
+.modes__text { max-width: 76ch; }
+.modes__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; margin-block: 20px 24px; }
+.mode { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--radius); font-size: 15px; }
+.mode__name { font: 700 15px/1.4 var(--mono); letter-spacing: 0.06em; color: var(--accent); }
+.mode__when code, .mode__route code { padding: 1px 5px; border-radius: 5px; background: var(--surface-sunken); color: var(--text); }
+.mode__label { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.mode__route { color: var(--muted); line-height: 1.75; }
+.flow__caption { max-width: 76ch; margin-bottom: 16px; color: var(--muted); font-size: 15px; }
 
 .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 32px 48px; margin-top: 40px; }
 .notes__panel { min-width: 0; }
@@ -1595,6 +1654,7 @@ function renderPage(skills, teams, standards, hosted) {
   const lead = teams.find((t) => t.readme);
   const steps = lead ? stripFences(sectionOf(lead.readme, 'Workflow the lead runs')).trim() : '';
   const gates = lead ? sectionOf(lead.readme, 'Gates and caps') : '';
+  const modes = lead ? renderModes(lead.readme, agentByTeammate) : '';
 
   const issues = renderIssues(skills, hosted);
   const doc = (id, title, path, md) => docTemplate(id, title, path, renderMarkdown(md), hosted);
@@ -1629,6 +1689,7 @@ ${links.map(([href, label]) => `<li><a class="sidebar__link" href="#${esc(href)}
     group('home', 'Overview', [
       ['overview', 'Introduction'],
       ['workflow', 'How a run flows'],
+      ...(modes ? [['modes', 'Execution modes']] : []),
       ...(steps || gates ? [['workflow-notes', 'Steps and gates']] : []),
     ]),
     group('skills', 'Skills', skills.map((s) => [s.id, `/${s.name}`])),
@@ -1698,7 +1759,8 @@ ${sidebar}
 <div class="section__header">
 <h2 class="section__title">How a run flows</h2>
 </div>
-<p class="section__lead">Your session is the team lead. It spawns the teammates, merges their findings, and decides the two gates. It never analyzes, builds, validates, or reviews anything itself.</p>
+<p class="section__lead">Your session is the team lead. It classifies the request, runs only the teammates the change needs, merges their findings, and decides the two gates. It never analyzes, builds, validates, or reviews anything itself.</p>
+${modes}
 ${renderFlow(agentByName)}
 ${
   steps || gates

@@ -685,6 +685,15 @@ Each agent has a fixed overhead for reading the rules and the rubric (≈1,100 l
 
 Newest first. Add an entry whenever a build or run teaches something non-obvious.
 
+### 2026-12-03: Measuring the UI team before making the lead an orchestrator
+
+- **Where the tokens went.** The CLR 0 run of 2026-10-23 (five teammates, 3 QA passes, 2 review rounds, 68 minutes) sent the teammates 2.41M fresh input tokens and 17.3M cached ones. About 1.2M of the fresh tokens were whole contexts sent again: every time a teammate was woken after waiting seven minutes or more, its entire context was written to the cache again (developer 259k and 297k, visual QA 178k, reviewer 144k), which fits the 5-minute prompt cache expiring while it waited. A teammate woken after four minutes was read from the cache.
+- **So a later pass is a fresh spawn, not a wake-up.** A fresh QA or fix agent with a short handoff starts near 30k tokens. Waking the old one costs its whole history and tells it nothing the handoff does not.
+- **Spawning early is not free.** Teammates spawned before their input existed each spent 30k to 73k tokens to report "blocked", and that context was sent again later. Spawn each teammate when its input exists.
+- **A review fix cycle is the most expensive step per minute of work.** One review round woke the developer, both QA engineers, and the reviewer: about 0.75M fresh tokens. Revalidation now follows what the fix touched, and an attribute-only fix needs no QA pass.
+- **Baseline for comparison:** 2.54M fresh input with the lead, 21.2M cache read, 68 minutes, for one full page. `node .claude/skills/build-ui/run-metrics.mjs --session <id> --since <time>` reproduces these figures from the transcripts. Output tokens in transcripts are a lower bound.
+- **Not yet tested.** The FAST, STANDARD, and FULL routes were written on 2026-12-03 and have not been run. The first runs should be checked against this baseline before the saving is claimed.
+
 ### 2026-10-14: Building `/fix-ui` and the first validation of team-store-v1
 
 - **Ask before testing.** I was asked only to create `/fix-ui`, but I also ran a full validation (about 605k subagent tokens) and started an end-to-end fix test. The user stopped it because of usage. A build request means: build it, run cheap checks (scripts, compiles), then *offer* the test with a cost estimate. This overrides "a team isn't done until tested" (§8).
